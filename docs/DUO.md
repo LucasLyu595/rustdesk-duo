@@ -72,9 +72,22 @@ changing only Dart code, `bash duo/install-ios.sh` alone is enough.
 
 ## Reinstall after 7 days
 
-With a free Apple account the installed app stops opening after 7 days. Connect the Duo by USB,
-unlock it, and run `bash duo/install-ios.sh` again in Terminal. Your RustDesk settings and peers
-stay. A paid developer account makes each install last a year.
+With a free Apple account the installed app stops opening 7 days after its provisioning profile
+was made. To renew, connect the Duo by USB (or have it on the same network), unlock it, and run
+in Terminal on the Mac itself:
+
+```sh
+bash duo/renew-ios.sh
+```
+
+It checks the Mac, the signing setup and the phone first and stops with a plain message if one
+isn't ready, then moves the app's old profile aside (into `~/rustdesk-duo-logs/old-profiles`,
+never deleted) so Xcode makes a fresh 7-day one, rebuilds the Rust library only if Rust sources
+changed since it was built, and installs through `duo/install-ios.sh`. It ends by printing the
+new expiry and adds it to `~/rustdesk-duo-logs/renewals.txt`. Your RustDesk settings and peers
+stay. Options: `--check` reports the current expiry and the phone without changing anything,
+`--pull` fast-forwards the branch first, `--full` forces the Rust rebuild. A paid developer
+account makes each install last a year.
 
 ## Using it
 
@@ -174,10 +187,11 @@ reports (`inner, book, 114°, … laptop yes`). Normal builds leave it out.
 ## Signing
 
 - Free Apple account: the app expires 7 days after its provisioning profile was made. A reinstall
-  alone does not renew it, because Xcode reuses a profile that is still valid. To renew, move the
-  profile aside (`~/Library/Developer/Xcode/UserData/Provisioning Profiles/`, the one for
-  `com.lucaslyu595.rustdesk-duo`), then run `bash duo/install-ios.sh`; Xcode makes a new 7-day
-  profile. Last renewal: 2026-11-26, expires 2026-12-03 02:44 PST.
+  alone does not renew it, because Xcode reuses a profile that is still valid;
+  `bash duo/renew-ios.sh` moves the old profile aside first (see Reinstall after 7 days). By
+  hand: move the profile for `com.lucaslyu595.rustdesk-duo` out of
+  `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`, then run `bash duo/install-ios.sh`.
+  Last renewal: 2026-11-26, expires 2026-12-03 02:44 PST.
   A free account can't sign push notifications, so this fork drops upstream's push and Wi-Fi
   info entitlements (upstream's code uses neither).
 - Paid Apple Developer Program ($99 a year): each install lasts a year.
