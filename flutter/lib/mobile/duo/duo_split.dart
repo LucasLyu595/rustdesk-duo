@@ -22,8 +22,8 @@ class DuoSplit {
   /// The band the deck's session row sits in, when the picture rests on it.
   final Rect? rowBand;
 
-  /// Where the picture starts when it sits below a top strip; 0 when it starts
-  /// at the view's top inset.
+  /// Where the picture starts, from the view's top, when it sits below a top
+  /// strip; 0 without a strip. It does not depend on the top padding.
   final double pictureTop;
 
   @override
@@ -52,6 +52,10 @@ const double kDuoFlatPictureFraction = 0.6;
 /// rounded top corners.
 const double kDuoTopClear = 60;
 
+/// The width kept free at the strip's right end while the status bar shows:
+/// iOS draws the bar's items there, and gives no frame for them.
+const double kDuoStatusBarItemsReserve = 160;
+
 Rect? _usableBand(DuoGeometry? geometry, Size viewSize) {
   final band = geometry?.hinge;
   if (band != null &&
@@ -73,15 +77,14 @@ double? duoPeerAspect(PeerInfo? pi) {
 
 /// The split for a Duo in portrait, or null (not a Duo, or a landscape view).
 DuoSplit? duoSplitFrom(DuoGeometry? geometry, Size viewSize,
-    {required bool isDuo, double paddingTop = 0, double? aspect, Rect? held}) {
+    {required bool isDuo, double? aspect, Rect? held}) {
   if (!isDuo || viewSize.width >= viewSize.height) return null;
   final band = _usableBand(geometry, viewSize);
-  final full = aspect == null ? null : paddingTop + viewSize.width / aspect;
   final laptop = geometry != null && laptopFoldFrom(geometry) != null;
   final crease =
       band != null && geometry?.screen == DuoScreen.inner ? band : held;
   if (crease != null) {
-    final strip = paddingTop + kDuoShortcutMinExtent;
+    const strip = kDuoShortcutMinExtent;
     final fitted =
         aspect == null ? strip : crease.top - viewSize.width / aspect;
     return DuoSplit(
@@ -90,11 +93,10 @@ DuoSplit? duoSplitFrom(DuoGeometry? geometry, Size viewSize,
         rowBand: crease,
         pictureTop: min(crease.top, max(strip, fitted)));
   }
-  if (geometry?.screen == DuoScreen.inner && !laptop && full != null) {
-    final top = paddingTop + kDuoTopClear;
-    final y = min(top + viewSize.width / aspect!,
+  if (geometry?.screen == DuoScreen.inner && !laptop && aspect != null) {
+    final y = min(kDuoTopClear + viewSize.width / aspect,
         kDuoFlatPictureFraction * viewSize.height);
-    return DuoSplit(pictureBottom: y, deckTop: y, pictureTop: top);
+    return DuoSplit(pictureBottom: y, deckTop: y, pictureTop: kDuoTopClear);
   }
   if (band != null) {
     return DuoSplit(pictureBottom: band.top, deckTop: band.bottom);
@@ -122,26 +124,26 @@ Rect? _heldBand(Size viewSize) {
   return fold.heldBand(viewSize);
 }
 
-DuoSplit? currentDuoSplit(Size viewSize,
-        {double paddingTop = 0, double? aspect}) =>
+DuoSplit? currentDuoSplit(Size viewSize, {double? aspect}) =>
     duoSplitFrom(DuoFold.instance.geometry.value, viewSize,
         isDuo: DuoFold.instance.isDuo,
-        paddingTop: paddingTop,
         aspect: aspect,
         held: _heldBand(viewSize));
 
-/// The picture area auto-fit aims at; it does not depend on the peer's picture.
+/// The picture area auto-fit aims at; it does not depend on the peer's picture,
+/// and in the strip layouts not on the top padding.
 Size? duoFitAreaFrom(DuoGeometry? geometry, Size viewSize,
     {required bool isDuo, double paddingTop = 0, Rect? held}) {
-  final split = duoSplitFrom(geometry, viewSize,
-      isDuo: isDuo, paddingTop: paddingTop, held: held);
+  final split = duoSplitFrom(geometry, viewSize, isDuo: isDuo, held: held);
   if (split == null) return null;
   if (held == null && _flatWithoutBand(geometry, viewSize)) {
     return Size(viewSize.width,
-        kDuoFlatPictureFraction * viewSize.height - paddingTop - kDuoTopClear);
+        kDuoFlatPictureFraction * viewSize.height - kDuoTopClear);
   }
-  return Size(
-      viewSize.width, split.pictureBottom - max(split.pictureTop, paddingTop));
+  if (split.rowBand != null) {
+    return Size(viewSize.width, split.pictureBottom - split.pictureTop);
+  }
+  return Size(viewSize.width, split.pictureBottom - paddingTop);
 }
 
 bool _flatWithoutBand(DuoGeometry? geometry, Size viewSize) =>
@@ -211,7 +213,7 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
   String? _logged;
 
   DuoSplit? _current() =>
-      currentDuoSplit(_view!, paddingTop: _top, aspect: widget.aspect?.call());
+      currentDuoSplit(_view!, aspect: widget.aspect?.call());
 
   @override
   void initState() {
@@ -264,9 +266,10 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
     if (split != _split) setState(() => _split = split);
   }
 
-  void _log(DuoSplit? split, double top) {
-    final strip = widget.above != null && top >= kDuoStripMinExtent;
-    final buttons = strip && top >= kDuoShortcutMinExtent;
+  void _log(DuoSplit? split, double top, double stripHeight) {
+    final strip = widget.above != null && stripHeight >= kDuoStripMinExtent;
+    final buttons = strip && stripHeight >= kDuoShortcutMinExtent;
+    final bar = _top > 0 ? 'shown' : 'hidden';
     final layout = split == null
         ? 'none'
         : split.rowBand != null
@@ -274,14 +277,14 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
             : split.pictureTop > 0
                 ? 'flat'
                 : 'fallback';
-    final branch = '$layout $strip $buttons';
+    final branch = '$layout $strip $buttons $bar';
     if (branch == _logged) return;
     _logged = branch;
     final g = DuoFold.instance.geometry.value;
     final band = g?.hinge;
     String n(double? v) => v == null ? 'none' : v.toStringAsFixed(1);
     debugPrint('DuoSplit: layout=$layout strip=$strip buttons=$buttons '
-        'offset=${n(top)} pad=${n(_top)} '
+        'bar=$bar offset=${n(top)} pad=${n(_top)} '
         'view=${n(_view?.width)}x${n(_view?.height)} '
         'band=${n(band?.top)}+${n(band?.height)} '
         'held=${split?.rowBand != null && split?.rowBand != band} '
@@ -297,7 +300,8 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
       child: LayoutBuilder(builder: (context, constraints) {
         final height = constraints.maxHeight;
         final top = duoPictureOffset(split, _top);
-        _log(split, top);
+        final stripHeight = split?.pictureTop ?? 0.0;
+        _log(split, top, stripHeight);
         return Stack(children: [
           Positioned(
             top: top,
@@ -308,12 +312,12 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
                     top),
             child: widget.child,
           ),
-          if (widget.above != null && top >= kDuoStripMinExtent)
+          if (widget.above != null && stripHeight >= kDuoStripMinExtent)
             Positioned(
-                top: _top,
+                top: 0,
                 left: 0,
-                right: 0,
-                height: top,
+                right: _top > 0 ? kDuoStatusBarItemsReserve : 0,
+                height: stripHeight,
                 child: widget.above!),
           if (split != null && height > split.deckTop)
             Positioned(
@@ -341,8 +345,7 @@ class DuoSplitPlaceholder extends StatelessWidget {
 /// area.
 double duoCanvasHeight(double h, double paddingTop, Size viewSize,
     {double? aspect}) {
-  final split =
-      currentDuoSplit(viewSize, paddingTop: paddingTop, aspect: aspect);
+  final split = currentDuoSplit(viewSize, aspect: aspect);
   if (split == null) return h;
   return max(
       0, min(h, split.pictureBottom - max(split.pictureTop, paddingTop)));

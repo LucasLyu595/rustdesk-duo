@@ -1133,9 +1133,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
       Offset pos = renderObject.localToGlobal(Offset.zero);
       final media = MediaQueryData.fromView(View.of(context));
       final dy = duoPictureOffset(
-          currentDuoSplit(media.size,
-              paddingTop: media.padding.top,
-              aspect: duoPeerAspect(gFFI.ffiModel.pi)),
+          currentDuoSplit(media.size, aspect: duoPeerAspect(gFFI.ffiModel.pi)),
           media.padding.top);
       gFFI.cursorModel.keyHelpToolsVisibilityChanged(
           Rect.fromLTWH(pos.dx, pos.dy - dy, size.width, size.height),

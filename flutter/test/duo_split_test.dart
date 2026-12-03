@@ -1,7 +1,9 @@
 import 'package:duo_display/duo_display.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/mobile/duo/duo_fold.dart';
+import 'package:flutter_hbb/mobile/duo/duo_shortcuts.dart';
 import 'package:flutter_hbb/mobile/duo/duo_split.dart';
+import 'package:flutter_hbb/mobile/duo/duo_status_strip.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _band = Rect.fromLTWH(0, 455.5, 669, 40);
@@ -291,13 +293,165 @@ void main() {
           const Rect.fromLTWH(0, 56, 669, 399.5));
     });
 
-    testWidgets('a top padding of 60: the strip still shows', (tester) async {
+    testWidgets('a top padding of 60: the strip stays at the top',
+        (tester) async {
       _setView(tester, const Size(669, 951));
       tester.view.padding = const FakeViewPadding(top: 60);
       DuoFold.instance.update(_geo());
       await tester.pumpWidget(body(aspect: 16 / 9));
+      final strip = tester.getRect(find.byKey(aboveKey));
+      expect(strip.top, 0);
+      expect(strip.left, 0);
+      expect(strip.width, 509);
+      expect(strip.height, closeTo(79.1875, 0.001));
+      final child = tester.getRect(find.byKey(childKey));
+      expect(child.top, closeTo(19.1875, 0.001));
+      expect(child.bottom, 455.5);
+    });
+
+    void staysUnderTheStatusBar(String name, DuoGeometry Function() geometry,
+        double aspect, double stripHeight, double bottom, double fitHeight) {
+      testWidgets('$name: a status bar does not move the strip or the fit area',
+          (tester) async {
+        const view = Size(669, 951);
+        _setView(tester, view);
+        addTearDown(tester.view.resetPadding);
+        var changes = 0;
+        DuoFold.instance.update(geometry());
+        await tester
+            .pumpWidget(body(aspect: aspect, onFoldChanged: () => changes++));
+        final strip = tester.getRect(find.byKey(aboveKey));
+        final below = tester.getRect(find.byKey(belowKey));
+        final area = currentDuoFitArea(view)!;
+        expect(strip.topLeft, Offset.zero);
+        expect(strip.width, 669);
+        expect(strip.height, closeTo(stripHeight, 0.001));
+        expect(tester.getRect(find.byKey(childKey)).top,
+            closeTo(stripHeight, 0.001));
+        expect(tester.getRect(find.byKey(childKey)).bottom,
+            closeTo(bottom, 0.001));
+        expect(area.width, 669);
+        expect(area.height, closeTo(fitHeight, 0.01));
+
+        tester.view.padding = const FakeViewPadding(top: 60);
+        await tester.pump();
+        await tester.pump();
+        final child = find.byKey(childKey);
+        expect(MediaQuery.paddingOf(tester.element(child)).top, 60);
+        expect(tester.getRect(find.byKey(aboveKey)),
+            Rect.fromLTWH(0, 0, 509, strip.height));
+        expect(tester.getRect(find.byKey(belowKey)), below);
+        expect(tester.getRect(child).bottom, closeTo(bottom, 0.001));
+        expect(tester.getRect(child).top,
+            closeTo(stripHeight > 60 ? stripHeight - 60 : 0, 0.001));
+        expect(currentDuoFitArea(view, paddingTop: 60), area);
+        expect(changes, 0);
+
+        tester.view.resetPadding();
+        await tester.pump();
+        await tester.pump();
+        expect(MediaQuery.paddingOf(tester.element(child)).top, 0);
+        expect(tester.getRect(find.byKey(aboveKey)), strip);
+        expect(tester.getRect(find.byKey(belowKey)), below);
+        expect(tester.getRect(child).top, closeTo(stripHeight, 0.001));
+        expect(tester.getRect(child).bottom, closeTo(bottom, 0.001));
+        expect(currentDuoFitArea(view), area);
+        expect(changes, 0);
+      });
+    }
+
+    staysUnderTheStatusBar('crease 16:9', _geo, 16 / 9, 79.1875, 455.5, 399.5);
+    staysUnderTheStatusBar('crease 4:3', _geo, 4 / 3, 56, 455.5, 399.5);
+    staysUnderTheStatusBar('flat', _flat, 4 / 3, 60, 561.75, 510.6);
+
+    testWidgets('the squeezed strip keeps its eight buttons', (tester) async {
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 509,
+            height: 79,
+            child: DuoStatusStrip(
+              now: () => DateTime(2026, 11, 22, 9, 5),
+              send: (name,
+                  {required alt,
+                  required ctrl,
+                  required shift,
+                  required command}) {},
+            ),
+          ),
+        ),
+      ));
+      expect(kDuoShortcuts.length, 8);
+      for (final s in kDuoShortcuts) {
+        final r = tester.getRect(find.byKey(Key('duo-shortcut-${s.id}')));
+        expect(r.width, greaterThanOrEqualTo(36), reason: s.id);
+        expect(r.left, greaterThanOrEqualTo(40), reason: s.id);
+        expect(r.right, lessThanOrEqualTo(469), reason: s.id);
+      }
+      expect(find.text('09:05'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a status bar change prints one line', (tester) async {
+      _setView(tester, const Size(669, 951));
+      addTearDown(tester.view.resetPadding);
+      final lines = <String>[];
+      final saved = debugPrint;
+      debugPrint = (String? m, {int? wrapWidth}) => lines.add(m ?? '');
+      try {
+        DuoFold.instance.update(_geo());
+        await tester.pumpWidget(body(aspect: 16 / 9));
+        tester.view.padding = const FakeViewPadding(top: 60);
+        await tester.pump();
+        await tester.pump();
+        tester.view.resetPadding();
+        await tester.pump();
+        await tester.pump();
+        final all = lines.where((l) => l.startsWith('DuoSplit:')).toList();
+        expect(all, hasLength(3));
+        expect(all[0],
+            contains('layout=crease strip=true buttons=true bar=hidden'));
+        expect(all[1],
+            contains('layout=crease strip=true buttons=true bar=shown'));
+        expect(all[2], contains('bar=hidden'));
+      } finally {
+        debugPrint = saved;
+      }
+    });
+
+    testWidgets('held crease: a status bar does not move the strip or the '
+        'picture', (tester) async {
+      const view = Size(669, 951);
+      _setView(tester, view);
+      addTearDown(tester.view.resetPadding);
+      var changes = 0;
+      DuoFold.instance.update(_geo());
+      await tester
+          .pumpWidget(body(aspect: 16 / 9, onFoldChanged: () => changes++));
+      final strip = tester.getRect(find.byKey(aboveKey));
+      final below = tester.getRect(find.byKey(belowKey));
+      final bottom = tester.getRect(find.byKey(childKey)).bottom;
+      final area = currentDuoFitArea(view)!;
+      DuoFold.instance.update(const DuoGeometry(
+          posture: DuoPosture.open,
+          screen: DuoScreen.unknown,
+          hinge: null,
+          hingeAngle: null));
+      await tester.pump();
+      tester.view.padding = const FakeViewPadding(top: 60);
+      await tester.pump();
+      await tester.pump();
+      expect(MediaQuery.paddingOf(tester.element(find.byKey(childKey))).top,
+          60);
       expect(tester.getRect(find.byKey(aboveKey)),
-          const Rect.fromLTWH(0, 60, 669, 56));
+          Rect.fromLTWH(0, 0, 509, strip.height));
+      expect(tester.getRect(find.byKey(belowKey)), below);
+      expect(tester.getRect(find.byKey(childKey)).bottom, bottom);
+      expect(currentDuoFitArea(view, paddingTop: 60), area);
+      expect(changes, 0);
     });
 
     testWidgets('a report without the crease leaves the layout unchanged',
@@ -406,9 +560,11 @@ void main() {
     DuoFold.instance.update(_flat());
     expect(duoCanvasHeight(900, 0, view, aspect: 4 / 3), closeTo(501.75, 0.01));
     DuoFold.instance.update(_geo());
-    expect(duoCanvasHeight(900, 50, view), 349.5);
+    expect(duoCanvasHeight(900, 50, view), 399.5);
     expect(
         duoCanvasHeight(900, 0, view, aspect: 16 / 9), closeTo(376.31, 0.01));
+    expect(
+        duoCanvasHeight(900, 100, view, aspect: 16 / 9), closeTo(355.5, 0.01));
     expect(duoCanvasHeight(300, 50, view), 300);
     expect(duoCanvasHeight(900, 500, view), 0);
     DuoFold.instance.update(const DuoGeometry(
