@@ -43,6 +43,10 @@ class DuoStatusStrip extends StatefulWidget {
   State<DuoStatusStrip> createState() => _DuoStatusStripState();
 }
 
+/// The strip's side padding: 40 pt, less when the width cannot hold eight
+/// shortcut slots of 52.5 pt beside it, never below 0.
+double _sidePadding(double width) => ((width - 420) / 2).clamp(0.0, 40.0);
+
 class _DuoStatusStripState extends State<DuoStatusStrip> {
   late String _text = _line();
   Timer? _timer;
@@ -96,9 +100,9 @@ class _DuoStatusStripState extends State<DuoStatusStrip> {
     super.dispose();
   }
 
-  Widget _status(double fontSize) => IgnorePointer(
+  Widget _status(double fontSize, double side) => IgnorePointer(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
+          padding: EdgeInsets.symmetric(horizontal: side),
           child: Center(
             child: Text(_text,
                 maxLines: 1,
@@ -112,14 +116,14 @@ class _DuoStatusStripState extends State<DuoStatusStrip> {
   @override
   Widget build(BuildContext context) {
     final send = widget.send;
-    if (send == null) return _status(12);
     return LayoutBuilder(builder: (context, constraints) {
+      final side = _sidePadding(constraints.maxWidth);
       final h = constraints.maxHeight;
-      if (h < kDuoShortcutMinExtent) return _status(12);
+      if (send == null || h < kDuoShortcutMinExtent) return _status(12, side);
       return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        SizedBox(height: 16, child: _status(11)),
+        SizedBox(height: 16, child: _status(11, side)),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
+          padding: EdgeInsets.symmetric(horizontal: side),
           child: DuoShortcutRow(send: send, height: (h - 16).clamp(40.0, 48.0)),
         ),
       ]);

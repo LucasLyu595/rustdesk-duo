@@ -277,6 +277,41 @@ void main() {
     DuoFold.instance.reset();
   });
 
+  test('a top padding does not change the fit area in the strip layouts', () {
+    const view = Size(669, 951);
+    const band = Rect.fromLTWH(0, 455.5, 669, 40);
+    const crease = DuoGeometry(
+        posture: DuoPosture.book,
+        screen: DuoScreen.inner,
+        hinge: band,
+        hingeAngle: 90);
+    const flat = DuoGeometry(
+        posture: DuoPosture.open,
+        screen: DuoScreen.inner,
+        hinge: null,
+        hingeAngle: 180);
+    const lost = DuoGeometry(
+        posture: DuoPosture.open,
+        screen: DuoScreen.unknown,
+        hinge: null,
+        hingeAngle: null);
+    for (final pad in [0.0, 60.0, 100.0]) {
+      expect(duoFitAreaFrom(crease, view, isDuo: true, paddingTop: pad),
+          const Size(669, 399.5));
+      expect(
+          duoFitAreaFrom(lost, view, isDuo: true, paddingTop: pad, held: band),
+          const Size(669, 399.5));
+      expect(duoFitAreaFrom(flat, view, isDuo: true, paddingTop: pad)!.height,
+          closeTo(510.6, 0.01));
+    }
+    expect(
+        duoFitAreaFrom(null, const Size(466, 678), isDuo: true, paddingTop: 60)!
+            .height,
+        closeTo(245.1, 0.01));
+    expect(duoFitAreaFrom(lost, view, isDuo: true, paddingTop: 60)!.height,
+        closeTo(367.95, 0.01));
+  });
+
   test('modes macOS lists but cannot set are skipped', () {
     String? fit(Size area, List<Resolution> list, {bool fullWidth = false}) {
       String? sent;
