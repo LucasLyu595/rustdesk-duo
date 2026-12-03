@@ -282,6 +282,28 @@ void main() {
           tester.getRect(find.byKey(belowKey)),
         ];
 
+    const pictureKey = Key('picture');
+
+    Widget pictureBody(
+            {required double aspect,
+            VoidCallback? onFoldChanged,
+            VoidCallback? onChildDown,
+            Widget above = const SizedBox.expand(key: aboveKey)}) =>
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: DuoSplitBody(
+            aspect: () => aspect,
+            onFoldChanged: onFoldChanged,
+            above: above,
+            below: const SizedBox.expand(key: belowKey),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => onChildDown?.call(),
+              child: const SafeArea(child: SizedBox.expand(key: pictureKey)),
+            ),
+          ),
+        );
+
     testWidgets('4:3: the strip shows and the picture box starts below it',
         (tester) async {
       _setView(tester, const Size(669, 951));
@@ -302,7 +324,7 @@ void main() {
       final strip = tester.getRect(find.byKey(aboveKey));
       expect(strip.top, 0);
       expect(strip.left, 0);
-      expect(strip.width, 509);
+      expect(strip.width, 448);
       expect(strip.height, closeTo(79.1875, 0.001));
       final child = tester.getRect(find.byKey(childKey));
       expect(child.top, closeTo(19.1875, 0.001));
@@ -339,11 +361,10 @@ void main() {
         final child = find.byKey(childKey);
         expect(MediaQuery.paddingOf(tester.element(child)).top, 60);
         expect(tester.getRect(find.byKey(aboveKey)),
-            Rect.fromLTWH(0, 0, 509, strip.height));
+            Rect.fromLTWH(0, 0, 448, strip.height));
         expect(tester.getRect(find.byKey(belowKey)), below);
         expect(tester.getRect(child).bottom, closeTo(bottom, 0.001));
-        expect(tester.getRect(child).top,
-            closeTo(stripHeight > 60 ? stripHeight - 60 : 0, 0.001));
+        expect(tester.getRect(child).top, closeTo(stripHeight - 60, 0.001));
         expect(currentDuoFitArea(view, paddingTop: 60), area);
         expect(changes, 0);
 
@@ -364,13 +385,114 @@ void main() {
     staysUnderTheStatusBar('crease 4:3', _geo, 4 / 3, 56, 455.5, 399.5);
     staysUnderTheStatusBar('flat', _flat, 4 / 3, 60, 561.75, 510.6);
 
+    void pictureStays(String name, double aspect, double top, double bottom,
+        {bool flat = false, bool held = false}) {
+      testWidgets('$name: a status bar does not move the picture',
+          (tester) async {
+        _setView(tester, const Size(669, 951));
+        addTearDown(tester.view.resetPadding);
+        var changes = 0;
+        DuoFold.instance.update(flat ? _flat() : _geo());
+        await tester.pumpWidget(
+            pictureBody(aspect: aspect, onFoldChanged: () => changes++));
+        if (held) {
+          DuoFold.instance.update(const DuoGeometry(
+              posture: DuoPosture.open,
+              screen: DuoScreen.unknown,
+              hinge: null,
+              hingeAngle: null));
+          await tester.pump();
+        }
+        final picture = find.byKey(pictureKey);
+        for (final pad in [0.0, 60.0, 82.0, 0.0]) {
+          tester.view.padding = FakeViewPadding(top: pad);
+          await tester.pump();
+          await tester.pump();
+          expect(
+              MediaQuery.paddingOf(tester.element(find.byType(SafeArea))).top,
+              pad);
+          final r = tester.getRect(picture);
+          expect(r.left, 0, reason: 'pad $pad');
+          expect(r.right, 669, reason: 'pad $pad');
+          expect(r.top, closeTo(top, 0.001), reason: 'pad $pad');
+          expect(r.bottom, closeTo(bottom, 0.001), reason: 'pad $pad');
+          expect(tester.getRect(find.byKey(aboveKey)),
+              Rect.fromLTWH(0, 0, pad > 0 ? 448 : 669, top));
+          expect(changes, 0, reason: 'pad $pad');
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    pictureStays('crease 16:9', 16 / 9, 79.1875, 455.5);
+    pictureStays('crease 4:3', 4 / 3, 56, 455.5);
+    pictureStays('flat', 4 / 3, 60, 561.75, flat: true);
+    pictureStays('held crease', 16 / 9, 79.1875, 455.5, held: true);
+
+    testWidgets('a tap in the width kept for the status bar stops at the strip',
+        (tester) async {
+      _setView(tester, const Size(669, 951));
+      addTearDown(tester.view.resetPadding);
+      tester.view.padding = const FakeViewPadding(top: 82);
+      var taps = 0;
+      DuoFold.instance.update(_geo());
+      await tester
+          .pumpWidget(pictureBody(aspect: 16 / 9, onChildDown: () => taps++));
+      expect(tester.getRect(find.byKey(aboveKey)).right, 448);
+      await tester.tapAt(const Offset(600, 20));
+      expect(taps, 0);
+      await tester.tapAt(const Offset(600, 200));
+      expect(taps, 1);
+    });
+
+    testWidgets(
+        'bar shown: Hold Quit is as far from the items as Mission is '
+        'from the left edge', (tester) async {
+      _setView(tester, const Size(669, 951));
+      addTearDown(tester.view.resetPadding);
+      tester.view.padding = const FakeViewPadding(top: 82);
+      DuoFold.instance.update(_geo());
+      await tester.pumpWidget(pictureBody(
+        aspect: 16 / 9,
+        above: DuoStatusStrip(
+          key: aboveKey,
+          now: () => DateTime(2026, 11, 22, 9, 5),
+          send: (name,
+              {required alt,
+              required ctrl,
+              required shift,
+              required command}) {},
+        ),
+      ));
+      Rect slot(String id) =>
+          tester.getRect(find.byKey(Key('duo-shortcut-$id')));
+      expect(tester.getRect(find.byKey(aboveKey)).right, 448);
+      for (final s in kDuoShortcuts) {
+        expect(find.byKey(Key('duo-shortcut-${s.id}')), findsOneWidget);
+        expect(slot(s.id).width, closeTo(52.5, 0.001), reason: s.id);
+      }
+      expect(slot('mission').left, closeTo(448 - slot('quit').right, 0.001));
+      expect(slot('quit').right, lessThanOrEqualTo(448 - 14));
+
+      tester.view.resetPadding();
+      await tester.pump();
+      await tester.pump();
+      for (final s in kDuoShortcuts) {
+        expect(slot(s.id).width, closeTo(72, 0.001), reason: s.id);
+      }
+      expect(slot('mission').left, closeTo(46.5, 0.001));
+      expect(slot('quit').right, closeTo(622.5, 0.001));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the squeezed strip keeps its eight buttons', (tester) async {
       await tester.pumpWidget(Directionality(
         textDirection: TextDirection.ltr,
         child: Align(
           alignment: Alignment.topLeft,
           child: SizedBox(
-            width: 509,
+            width: 448,
             height: 79,
             child: DuoStatusStrip(
               now: () => DateTime(2026, 11, 22, 9, 5),
@@ -387,8 +509,8 @@ void main() {
       for (final s in kDuoShortcuts) {
         final r = tester.getRect(find.byKey(Key('duo-shortcut-${s.id}')));
         expect(r.width, greaterThanOrEqualTo(36), reason: s.id);
-        expect(r.left, greaterThanOrEqualTo(40), reason: s.id);
-        expect(r.right, lessThanOrEqualTo(469), reason: s.id);
+        expect(r.left, greaterThanOrEqualTo(14), reason: s.id);
+        expect(r.right, lessThanOrEqualTo(434), reason: s.id);
       }
       expect(find.text('09:05'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -447,7 +569,7 @@ void main() {
       expect(MediaQuery.paddingOf(tester.element(find.byKey(childKey))).top,
           60);
       expect(tester.getRect(find.byKey(aboveKey)),
-          Rect.fromLTWH(0, 0, 509, strip.height));
+          Rect.fromLTWH(0, 0, 448, strip.height));
       expect(tester.getRect(find.byKey(belowKey)), below);
       expect(tester.getRect(find.byKey(childKey)).bottom, bottom);
       expect(currentDuoFitArea(view, paddingTop: 60), area);
@@ -564,9 +686,11 @@ void main() {
     expect(
         duoCanvasHeight(900, 0, view, aspect: 16 / 9), closeTo(376.31, 0.01));
     expect(
-        duoCanvasHeight(900, 100, view, aspect: 16 / 9), closeTo(355.5, 0.01));
+        duoCanvasHeight(900, 100, view, aspect: 16 / 9), closeTo(376.31, 0.01));
+    expect(
+        duoCanvasHeight(900, 82, view, aspect: 16 / 9), closeTo(376.31, 0.01));
     expect(duoCanvasHeight(300, 50, view), 300);
-    expect(duoCanvasHeight(900, 500, view), 0);
+    expect(duoCanvasHeight(900, 500, view), 399.5);
     DuoFold.instance.update(const DuoGeometry(
         posture: DuoPosture.closed,
         screen: DuoScreen.outer,
@@ -574,6 +698,7 @@ void main() {
         hingeAngle: null));
     expect(duoCanvasHeight(900, 50, const Size(466, 678)),
         closeTo(255.1, 0.01));
+    expect(duoCanvasHeight(900, 500, const Size(466, 678)), 0);
     expect(duoCanvasHeight(900, 50, const Size(678, 466)), 900);
   });
 }

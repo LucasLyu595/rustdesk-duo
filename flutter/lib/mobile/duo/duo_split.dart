@@ -53,8 +53,10 @@ const double kDuoFlatPictureFraction = 0.6;
 const double kDuoTopClear = 60;
 
 /// The width kept free at the strip's right end while the status bar shows:
-/// iOS draws the bar's items there, and gives no frame for them.
-const double kDuoStatusBarItemsReserve = 160;
+/// iOS draws the bar's items there, and gives no frame for them. The worst
+/// case seen starts at 448 pt of the 669 pt inner view (Focus, clock, Wi-Fi
+/// ring, live activity, and room for a cellular icon).
+const double kDuoStatusBarItemsReserve = 221;
 
 Rect? _usableBand(DuoGeometry? geometry, Size viewSize) {
   final band = geometry?.hinge;
@@ -105,9 +107,12 @@ DuoSplit? duoSplitFrom(DuoGeometry? geometry, Size viewSize,
   return DuoSplit(pictureBottom: y, deckTop: y);
 }
 
-/// How far below the view's top the picture child starts.
+/// Where the picture child starts, from the view's top. The child insets its
+/// canvas by [paddingTop], so below a top strip the child starts that much
+/// above [DuoSplit.pictureTop]; the result is negative when the padding is
+/// the larger. 0 without a strip.
 double duoPictureOffset(DuoSplit? split, double paddingTop) =>
-    split == null ? 0 : max(0, split.pictureTop - paddingTop);
+    split == null || split.pictureTop <= 0 ? 0 : split.pictureTop - paddingTop;
 
 Rect? _heldBand(Size viewSize) {
   final fold = DuoFold.instance;
@@ -303,6 +308,7 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
         final stripHeight = split?.pictureTop ?? 0.0;
         _log(split, top, stripHeight);
         return Stack(children: [
+          // A negative top is clipped by the Stack (Clip.hardEdge).
           Positioned(
             top: top,
             left: 0,
@@ -312,13 +318,25 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
                     top),
             child: widget.child,
           ),
-          if (widget.above != null && stripHeight >= kDuoStripMinExtent)
+          if (stripHeight > 0)
             Positioned(
-                top: 0,
-                left: 0,
-                right: _top > 0 ? kDuoStatusBarItemsReserve : 0,
-                height: stripHeight,
-                child: widget.above!),
+              top: 0,
+              left: 0,
+              right: 0,
+              height: stripHeight,
+              // Opaque: hides the child's inset under the strip and takes
+              // the taps in the width kept free for the status bar.
+              child: ColoredBox(
+                color: Colors.black,
+                child: widget.above != null && stripHeight >= kDuoStripMinExtent
+                    ? Padding(
+                        padding: EdgeInsets.only(
+                            right: _top > 0 ? kDuoStatusBarItemsReserve : 0),
+                        child: widget.above!,
+                      )
+                    : null,
+              ),
+            ),
           if (split != null && height > split.deckTop)
             Positioned(
               top: split.deckTop,
@@ -342,11 +360,11 @@ class DuoSplitPlaceholder extends StatelessWidget {
 }
 
 /// The canvas height to use: [h] without a split, else capped to the picture
-/// area.
+/// area. Below a top strip the cap does not depend on [paddingTop].
 double duoCanvasHeight(double h, double paddingTop, Size viewSize,
     {double? aspect}) {
   final split = currentDuoSplit(viewSize, aspect: aspect);
   if (split == null) return h;
-  return max(
-      0, min(h, split.pictureBottom - max(split.pictureTop, paddingTop)));
+  final top = split.pictureTop > 0 ? split.pictureTop : paddingTop;
+  return max(0, min(h, split.pictureBottom - top));
 }
