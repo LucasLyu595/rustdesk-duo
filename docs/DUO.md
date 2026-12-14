@@ -141,7 +141,12 @@ comes in through the tunnel, `hbbs` replaces it with the public relay
 longer matches, the Duo gets the LAN relay, and it fails with "Failed to connect to relay server:
 Please try later" (2026-12-14). With the relay empty, the M6 takes the address that `hbbs` sends,
 so the two always match. If `hbbs` starts before DNS works (an M4 restart), it logs
-`relay-servers=[]` and the Duo fails the same way: restart it with
+`relay-servers=[]` and the Duo fails the same way. Since 2026-12-14 this cannot happen: on the M4,
+`~/rustdesk-server/hbbs` is the wrapper script `duo/m4/hbbs-wrapper.zsh` and the real program is
+`hbbs.real`. The wrapper waits (max 5 min) until the relay name resolves, then starts `hbbs.real`
+with the same arguments, so the launchd job did not change. Each start takes about 10 s longer:
+macOS ends launchd's first try with `OS_REASON_CODESIGNING`, and the 10 s retry starts. To update
+`hbbs`, replace `hbbs.real`, not `hbbs`. To restart it, use
 `launchctl kickstart -k gui/$(id -u)/com.lucas.rustdesk-hbbs`.
 
 Set the M6 options with `sudo /Applications/RustDesk.app/Contents/MacOS/RustDesk --option <key>
