@@ -123,6 +123,10 @@ account makes each install last a year.
    runs once, in the pose the session starts in.
    The Mac returns to its own mode when the last session to it closes. Pick another mode under
    the screen button > Resolution.
+   The Resolution list hides the same refused modes and, for a Mac, shows only common sizes
+   (1920x1080, 1600x900, 1280x720, 960x540, 1920x1200, 1440x900, 1280x800, 960x600,
+   1024x768, 800x600) plus the current and original modes; all modes when fewer than 3 match. Tested 2026-12-14 from the Duo: every listed
+   mode applied on the M4 (15), the MBP (22) and the M6 (21).
 5. Trackpad: slide one finger to move the pointer; tap to click; tap with two fingers to
    right-click; slide two fingers up or down to scroll; tap, then touch again and slide, to drag
    (select text, move windows).
@@ -144,11 +148,23 @@ server name, the server key and the WebSocket setting built in, so you do not ty
 
 The M6 (the Mac you control) does NOT use WebSocket. The open-source server cannot register a
 device over WebSocket: it answers `RegisterPk` with `NOT_SUPPORT`, and the Mac's log then shows
-`unknown RegisterPkResponse`. So the M6 registers over the home network: its ID server and relay
-server are the M4's LAN address `10.0.0.49`, with no API server and WebSocket off. `hbbs` runs with
-`--mask 10.0.0.0/24` and the environment variable `LOCAL_IP=10.0.0.49`. When the M6 offers the LAN
-relay to a Duo that comes in through the tunnel, `hbbs` replaces it with the public relay
+`unknown RegisterPkResponse`. So the M6 registers over the home network: its ID server is the M4's LAN address `10.0.0.49`,
+with no API server and WebSocket off. Leave the M6's relay server EMPTY. `hbbs` runs with
+`--mask 10.0.0.0/24`. When the M6 offers `hbbs`'s own local address as the relay to a Duo that
+comes in through the tunnel, `hbbs` replaces it with the public relay
 (`-r rustdesk-ws.lucasagenda.dpdns.org:21117`), so the Duo reaches the same `hbbr` over `wss`.
+`hbbs` 1.1.16 ignores `LOCAL_IP` and finds its local address itself (it was `10.0.0.49`; since
+2026-12 it is the M4's Tailscale address `100.116.70.51`). A fixed M6 relay of `10.0.0.49` then no
+longer matches, the Duo gets the LAN relay, and it fails with "Failed to connect to relay server:
+Please try later" (2026-12-14). With the relay empty, the M6 takes the address that `hbbs` sends,
+so the two always match. If `hbbs` starts before DNS works (an M4 restart), it logs
+`relay-servers=[]` and the Duo fails the same way. Since 2026-12-14 this cannot happen: on the M4,
+`~/rustdesk-server/hbbs` is the wrapper script `duo/m4/hbbs-wrapper.zsh` and the real program is
+`hbbs.real`. The wrapper waits (max 5 min) until the relay name resolves, then starts `hbbs.real`
+with the same arguments, so the launchd job did not change. Each start takes about 10 s longer:
+macOS ends launchd's first try with `OS_REASON_CODESIGNING`, and the 10 s retry starts. To update
+`hbbs`, replace `hbbs.real`, not `hbbs`. To restart it, use
+`launchctl kickstart -k gui/$(id -u)/com.lucas.rustdesk-hbbs`.
 
 Set the M6 options with `sudo /Applications/RustDesk.app/Contents/MacOS/RustDesk --option <key>
 <value>`. Do not edit `RustDesk2.toml` directly: the root service syncs its own copy back. `sudo`
@@ -156,6 +172,16 @@ keeps your home folder, so afterwards give the file back to your user with `chow
 that the M6 is registered, run this on the M4; it must list the M6's ID:
 
     sqlite3 ~/rustdesk-server/db_v2.sqlite3 'select id from peer'
+
+The MBP and the M4 also run stock RustDesk (Homebrew cask, since 2026-12-14), set up like the
+M6: before the first start, `~/Library/Preferences/com.carriez.RustDesk/RustDesk2.toml` gets
+`custom-rendezvous-server = '10.0.0.49'` and the server `key` (the M6's file has it), with no
+relay server. Each Mac then needs, at its own screen: Open in the first-launch dialog, Screen
+Recording and Accessibility for RustDesk, and a permanent password. The MBP takes connections
+only on the home network: over Tailscale it comes from `100.x`, outside `--mask`, and gets the
+WebSocket-only relay. Newer stock RustDesk versions work with this app (the M6 runs 1.5.5). An
+in-app upgrade can remove the RustDesk service (`ls /Library/LaunchDaemons | grep carriez`); if
+it is gone, reinstall it from the RustDesk window.
 
 - Connect from the Duo with the Mac's RustDesk ID and its password.
 - The server can be reached from the internet. The server key and the Mac's password protect the
@@ -167,11 +193,11 @@ that the M6 is registered, run this on the M4; it must list the M6's ID:
 
 To check that the server is up, run this on any Mac:
 
-    curl -si --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
-      -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-      https://rustdesk-ws.lucasagenda.dpdns.org/ws/id | head -1
+    python3 duo/ws-check.py
 
-Do it again with `/ws/relay`. Both must show `101 Switching Protocols`. `/ws/id` is the ID
+It does a real WebSocket handshake on `/ws/id` and `/ws/relay`. Both must show
+`101 Switching Protocols`. Do not test with `curl` and hand-made `Upgrade` headers: the tunnel
+answers those with `502`, even when it works. `/ws/id` is the ID
 server (`hbbs`) and `/ws/relay` is the relay (`hbbr`). If one fails, run this on the M4:
 
     launchctl list | grep -E 'rustdesk|cloudflared'
@@ -193,7 +219,7 @@ reports (`inner, book, 114°, … laptop yes`). Normal builds leave it out.
   `bash duo/renew-ios.sh` moves the old profile aside first (see Reinstall after 7 days). By
   hand: move the profile for `com.lucaslyu595.rustdesk-duo` out of
   `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`, then run `bash duo/install-ios.sh`.
-  Last renewal: 2026-12-02, expires 2026-12-09 10:42 PST.
+  Last renewal: 2026-12-13, expires 2026-12-20 04:48 PST.
   A free account can't sign push notifications, so this fork drops upstream's push and Wi-Fi
   info entitlements (upstream's code uses neither).
 - Paid Apple Developer Program ($99 a year): each install lasts a year.
@@ -203,3 +229,13 @@ reports (`inner, book, 114°, … laptop yes`). Normal builds leave it out.
 Stock RustDesk on the Mac: give it Screen Recording and Accessibility in System Settings, and
 for Tailscale, enable direct IP access in RustDesk's settings and connect from the phone to the
 Mac's Tailscale address.
+
+A headless Mac (the M4) has only a 1920x1080 stand-in display with one mode, so the fit
+and the Resolution list have nothing to choose from. Give it a virtual 16:9 display with
+BetterDisplay (cask): `BetterDisplay create -type=VirtualScreen -virtualScreenName=DuoScreen
+-aspectWidth=16 -aspectHeight=9 -virtualScreenHiDPI=on -useResolutionList=on
+-resolutionList=1920x1080,1600x900,1280x720,1024x576,960x540`, then `set -name=DuoScreen
+-connected=on` and `-main=on` (the CLI is `/Applications/BetterDisplay.app/Contents/MacOS/BetterDisplay`).
+On the M4, `~/Library/LaunchAgents/com.lucas.betterdisplay.plist` starts BetterDisplay at login
+so the virtual display comes back after a restart. The MBP has no 16:9 modes on its built-in
+screen; the fit picks the closest 16:10 mode.

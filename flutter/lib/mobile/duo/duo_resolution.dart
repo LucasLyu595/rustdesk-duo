@@ -16,6 +16,24 @@ const double kDuoAspectTolerance = 0.02;
 /// mode.
 const int kDuoMinMacModeHeight = 540;
 
+/// Common sizes the Resolution menu keeps for a Mac: 16:9, 16:10 and 4:3.
+const Set<String> kDuoMenuModes = {
+  '1920x1080', '1600x900', '1280x720', '960x540', //
+  '1920x1200', '1440x900', '1280x800', '960x600', //
+  '1024x768', '800x600',
+};
+
+/// The Resolution menu's short list: the [kDuoMenuModes] the Mac offers, plus
+/// its [current] and [original] modes ('WxH'), in the Mac's order. All of
+/// [modes] when fewer than 3 would remain.
+List<Resolution> duoMenuModes(
+    List<Resolution> modes, String current, String original) {
+  final keep = {...kDuoMenuModes, current, original};
+  final short =
+      modes.where((m) => keep.contains('${m.width}x${m.height}')).toList();
+  return short.length < 3 ? modes : short;
+}
+
 /// The mode closest in aspect to [area], then the lowest, for the largest UI.
 Resolution? chooseDuoResolution(List<Resolution> modes, Size area) {
   if (area.width <= 0 || area.height <= 0) return null;
@@ -41,8 +59,7 @@ Resolution? chooseDuoResolution(List<Resolution> modes, Size area) {
 Resolution? chooseDuoResolutionFullWidth(List<Resolution> modes, Size area) {
   if (area.width <= 0 || area.height <= 0) return null;
   final target = area.width / area.height;
-  final wide =
-      modes.where((m) => m.height > 0 && m.width / m.height >= target);
+  final wide = modes.where((m) => m.height > 0 && m.width / m.height >= target);
   return chooseDuoResolution(wide.isEmpty ? modes : wide.toList(), area);
 }
 
