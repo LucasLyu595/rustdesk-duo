@@ -131,11 +131,18 @@ server name, the server key and the WebSocket setting built in, so you do not ty
 
 The M6 (the Mac you control) does NOT use WebSocket. The open-source server cannot register a
 device over WebSocket: it answers `RegisterPk` with `NOT_SUPPORT`, and the Mac's log then shows
-`unknown RegisterPkResponse`. So the M6 registers over the home network: its ID server and relay
-server are the M4's LAN address `10.0.0.49`, with no API server and WebSocket off. `hbbs` runs with
-`--mask 10.0.0.0/24` and the environment variable `LOCAL_IP=10.0.0.49`. When the M6 offers the LAN
-relay to a Duo that comes in through the tunnel, `hbbs` replaces it with the public relay
+`unknown RegisterPkResponse`. So the M6 registers over the home network: its ID server is the M4's LAN address `10.0.0.49`,
+with no API server and WebSocket off. Leave the M6's relay server EMPTY. `hbbs` runs with
+`--mask 10.0.0.0/24`. When the M6 offers `hbbs`'s own local address as the relay to a Duo that
+comes in through the tunnel, `hbbs` replaces it with the public relay
 (`-r rustdesk-ws.lucasagenda.dpdns.org:21117`), so the Duo reaches the same `hbbr` over `wss`.
+`hbbs` 1.1.16 ignores `LOCAL_IP` and finds its local address itself (it was `10.0.0.49`; since
+2026-12 it is the M4's Tailscale address `100.116.70.51`). A fixed M6 relay of `10.0.0.49` then no
+longer matches, the Duo gets the LAN relay, and it fails with "Failed to connect to relay server:
+Please try later" (2026-12-14). With the relay empty, the M6 takes the address that `hbbs` sends,
+so the two always match. If `hbbs` starts before DNS works (an M4 restart), it logs
+`relay-servers=[]` and the Duo fails the same way: restart it with
+`launchctl kickstart -k gui/$(id -u)/com.lucas.rustdesk-hbbs`.
 
 Set the M6 options with `sudo /Applications/RustDesk.app/Contents/MacOS/RustDesk --option <key>
 <value>`. Do not edit `RustDesk2.toml` directly: the root service syncs its own copy back. `sudo`
