@@ -1635,12 +1635,19 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
   // but refuses to set them, so do not offer them (auto-fit skips them too).
   // Of the rest, keep only common sizes plus the current and original modes.
   final display = pi.tryGetDisplayIfNotAllDisplay(display: pi.currentDisplay);
+  // display.width is in pixels; on a HiDPI Mac the mode is width / scale points.
+  final scale =
+      pi.platform == kPeerPlatformMacOS ? (display?.scale ?? 1.0) : 1.0;
+  final current = display == null
+      ? ''
+      : '${(display.width / scale).round()}x'
+          '${(display.height / scale).round()}';
   final resolutions = pi.platform == kPeerPlatformMacOS
       ? duoMenuModes(
           pi.resolutions
               .where((r) => r.height >= kDuoMinMacModeHeight)
               .toList(),
-          '${display?.width}x${display?.height}',
+          current,
           '${display?.originalWidth}x${display?.originalHeight}')
       : pi.resolutions;
 
@@ -1656,7 +1663,7 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
             .map((e) => getRadio<String>(
                   Text('${e.width}x${e.height}'),
                   '${e.width}x${e.height}',
-                  '${display.width}x${display.height}',
+                  current,
                   (value) {
                     close();
                     bind.sessionChangeResolution(
