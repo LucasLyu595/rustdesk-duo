@@ -1631,7 +1631,11 @@ TTextMenu? getVirtualDisplayMenu(FFI ffi, String id) {
 TTextMenu? getResolutionMenu(FFI ffi, String id) {
   final ffiModel = ffi.ffiModel;
   final pi = ffiModel.pi;
-  final resolutions = pi.resolutions;
+  // Duo: macOS lists modes shorter than kDuoMinMacModeHeight (e.g. 800x450)
+  // but refuses to set them, so do not offer them (auto-fit skips them too).
+  final resolutions = pi.platform == kPeerPlatformMacOS
+      ? pi.resolutions.where((r) => r.height >= kDuoMinMacModeHeight).toList()
+      : pi.resolutions;
   final display = pi.tryGetDisplayIfNotAllDisplay(display: pi.currentDisplay);
 
   final visible =
