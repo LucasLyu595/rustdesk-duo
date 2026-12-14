@@ -110,6 +110,8 @@ stay. A paid developer account makes each install last a year.
    runs once, in the pose the session starts in.
    The Mac returns to its own mode when the last session to it closes. Pick another mode under
    the screen button > Resolution.
+   The Resolution list hides the same refused modes. Tested 2026-12-14 from the Duo: every listed
+   mode applied on the M4 (15), the MBP (22) and the M6 (21).
 5. Trackpad: slide one finger to move the pointer; tap to click; tap with two fingers to
    right-click; slide two fingers up or down to scroll; tap, then touch again and slide, to drag
    (select text, move windows).
@@ -211,3 +213,13 @@ reports (`inner, book, 114°, … laptop yes`). Normal builds leave it out.
 Stock RustDesk on the Mac: give it Screen Recording and Accessibility in System Settings, and
 for Tailscale, enable direct IP access in RustDesk's settings and connect from the phone to the
 Mac's Tailscale address.
+
+A headless Mac (the M4) has only a 1920x1080 stand-in display with one mode, so the fit
+and the Resolution list have nothing to choose from. Give it a virtual 16:9 display with
+BetterDisplay (cask): `BetterDisplay create -type=VirtualScreen -virtualScreenName=DuoScreen
+-aspectWidth=16 -aspectHeight=9 -virtualScreenHiDPI=on -useResolutionList=on
+-resolutionList=1920x1080,1600x900,1280x720,1024x576,960x540`, then `set -name=DuoScreen
+-connected=on` and `-main=on` (the CLI is `/Applications/BetterDisplay.app/Contents/MacOS/BetterDisplay`).
+On the M4, `~/Library/LaunchAgents/com.lucas.betterdisplay.plist` starts BetterDisplay at login
+so the virtual display comes back after a restart. The MBP has no 16:9 modes on its built-in
+screen; the fit picks the closest 16:10 mode.
