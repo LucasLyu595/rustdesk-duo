@@ -114,8 +114,7 @@ void main() {
     final f = DuoResolutionFit();
     final sent = <String>[];
     var current = const Size(3840, 2160);
-    void settle(Size area, bool fullWidth) =>
-        f.settle(area, fullWidth, () {
+    void settle(Size area, bool fullWidth) => f.settle(area, fullWidth, () {
           f.tryFit(
             area: area,
             platform: kPeerPlatformMacOS,
@@ -158,8 +157,7 @@ void main() {
       'pending fit', (tester) async {
     final f = DuoResolutionFit();
     final sent = <String>[];
-    void settle(Size area, bool fullWidth) =>
-        f.settle(area, fullWidth, () {
+    void settle(Size area, bool fullWidth) => f.settle(area, fullWidth, () {
           f.tryFit(
             area: area,
             platform: kPeerPlatformMacOS,
@@ -198,7 +196,10 @@ void main() {
     run(f, sent, platform: 'Windows');
     run(f, sent, keyboard: false);
     run(f, sent, viewOnly: true);
-    run(f, sent, modes: modes([[800, 600]]));
+    run(f, sent,
+        modes: modes([
+          [800, 600]
+        ]));
     run(f, sent, area: null);
     run(f, sent, current: null);
     expect(sent, isEmpty);
@@ -229,7 +230,8 @@ void main() {
     expect('${r!.width}x${r.height}', '800x600');
   });
 
-  test('the fit area ends at the band top below the strip; the flat one '
+  test(
+      'the fit area ends at the band top below the strip; the flat one '
       'without a band is shorter', () {
     const view = Size(669, 951);
     const band = Rect.fromLTWH(0, 455.5, 669, 40);
@@ -359,5 +361,39 @@ void main() {
             ]),
             fullWidth: true),
         '640x360');
+  });
+
+  group('duoMenuModes', () {
+    String names(List<Resolution> l) =>
+        l.map((m) => '${m.width}x${m.height}').join(' ');
+
+    test('keeps common sizes plus current and original, in order', () {
+      final r = duoMenuModes(k4k, '3008x1692', '2560x1440');
+      expect(names(r),
+          '3008x1692 2560x1440 1920x1080 1600x900 1280x720 1024x768 800x600');
+    });
+
+    test('16:10 Mac keeps its common sizes', () {
+      final mbp = modes([
+        [3456, 2234],
+        [1920, 1200],
+        [1728, 1117],
+        [1496, 967],
+        [1280, 800],
+        [1168, 755],
+        [960, 600],
+      ]);
+      expect(names(duoMenuModes(mbp, '1168x755', '1728x1117')),
+          '1920x1200 1728x1117 1280x800 1168x755 960x600');
+    });
+
+    test('falls back to the full list when fewer than 3 remain', () {
+      final odd = modes([
+        [2000, 1300],
+        [1700, 1100],
+        [1500, 975],
+      ]);
+      expect(duoMenuModes(odd, '1700x1100', '1700x1100'), odd);
+    });
   });
 }

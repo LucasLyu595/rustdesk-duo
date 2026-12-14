@@ -652,8 +652,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 setState(() => _showGestureHelp = !_showGestureHelp)),
       if (!isWeb)
         futureBuilder(
-            future:
-                gFFI.invokeMethod("get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
+            future: gFFI.invokeMethod("get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
             hasData: (isSupportVoiceCall) => DuoDeckAction(
                   icon: isAndroid && isSupportVoiceCall
                       ? SvgPicture.asset('assets/chat.svg',
@@ -683,7 +682,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   bool _handleLocalKeyEvent(KeyEvent event) => handleMobileLocalKeyEvent(event,
-      remoteFocused: _physicalFocusNode.hasPrimaryFocus, inputModel: inputModel);
+      remoteFocused: _physicalFocusNode.hasPrimaryFocus,
+      inputModel: inputModel);
 
   Widget getRawPointerAndKeyBody(Widget child) {
     final ffiModel = Provider.of<FfiModel>(context);
@@ -1633,10 +1633,16 @@ TTextMenu? getResolutionMenu(FFI ffi, String id) {
   final pi = ffiModel.pi;
   // Duo: macOS lists modes shorter than kDuoMinMacModeHeight (e.g. 800x450)
   // but refuses to set them, so do not offer them (auto-fit skips them too).
-  final resolutions = pi.platform == kPeerPlatformMacOS
-      ? pi.resolutions.where((r) => r.height >= kDuoMinMacModeHeight).toList()
-      : pi.resolutions;
+  // Of the rest, keep only common sizes plus the current and original modes.
   final display = pi.tryGetDisplayIfNotAllDisplay(display: pi.currentDisplay);
+  final resolutions = pi.platform == kPeerPlatformMacOS
+      ? duoMenuModes(
+          pi.resolutions
+              .where((r) => r.height >= kDuoMinMacModeHeight)
+              .toList(),
+          '${display?.width}x${display?.height}',
+          '${display?.originalWidth}x${display?.originalHeight}')
+      : pi.resolutions;
 
   final visible =
       ffiModel.keyboard && (resolutions.length > 1) && display != null;
