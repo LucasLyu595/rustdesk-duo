@@ -110,7 +110,9 @@ stay. A paid developer account makes each install last a year.
    runs once, in the pose the session starts in.
    The Mac returns to its own mode when the last session to it closes. Pick another mode under
    the screen button > Resolution.
-   The Resolution list hides the same refused modes. Tested 2026-12-14 from the Duo: every listed
+   The Resolution list hides the same refused modes and, for a Mac, shows only common sizes
+   (1920x1080, 1600x900, 1280x720, 960x540, 1920x1200, 1440x900, 1280x800, 960x600,
+   1024x768, 800x600) plus the current and original modes; all modes when fewer than 3 match. Tested 2026-12-14 from the Duo: every listed
    mode applied on the M4 (15), the MBP (22) and the M6 (21).
 5. Trackpad: slide one finger to move the pointer; tap to click; tap with two fingers to
    right-click; slide two fingers up or down to scroll; tap, then touch again and slide, to drag
