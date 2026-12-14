@@ -156,6 +156,16 @@ that the M6 is registered, run this on the M4; it must list the M6's ID:
 
     sqlite3 ~/rustdesk-server/db_v2.sqlite3 'select id from peer'
 
+The MBP and the M4 also run stock RustDesk (Homebrew cask, since 2026-12-14), set up like the
+M6: before the first start, `~/Library/Preferences/com.carriez.RustDesk/RustDesk2.toml` gets
+`custom-rendezvous-server = '10.0.0.49'` and the server `key` (the M6's file has it), with no
+relay server. Each Mac then needs, at its own screen: Open in the first-launch dialog, Screen
+Recording and Accessibility for RustDesk, and a permanent password. The MBP takes connections
+only on the home network: over Tailscale it comes from `100.x`, outside `--mask`, and gets the
+WebSocket-only relay. Newer stock RustDesk versions work with this app (the M6 runs 1.5.5). An
+in-app upgrade can remove the RustDesk service (`ls /Library/LaunchDaemons | grep carriez`); if
+it is gone, reinstall it from the RustDesk window.
+
 - Connect from the Duo with the Mac's RustDesk ID and its password.
 - The server can be reached from the internet. The server key and the Mac's password protect the
   Mac, so keep a strong permanent password on the Mac.
@@ -166,11 +176,11 @@ that the M6 is registered, run this on the M4; it must list the M6's ID:
 
 To check that the server is up, run this on any Mac:
 
-    curl -si --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
-      -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-      https://rustdesk-ws.lucasagenda.dpdns.org/ws/id | head -1
+    python3 duo/ws-check.py
 
-Do it again with `/ws/relay`. Both must show `101 Switching Protocols`. `/ws/id` is the ID
+It does a real WebSocket handshake on `/ws/id` and `/ws/relay`. Both must show
+`101 Switching Protocols`. Do not test with `curl` and hand-made `Upgrade` headers: the tunnel
+answers those with `502`, even when it works. `/ws/id` is the ID
 server (`hbbs`) and `/ws/relay` is the relay (`hbbr`). If one fails, run this on the M4:
 
     launchctl list | grep -E 'rustdesk|cloudflared'
