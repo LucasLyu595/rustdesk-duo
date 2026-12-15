@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/model.dart' show PeerInfo;
 import 'duo_fold.dart';
+import 'duo_landscape.dart';
 import 'duo_shortcuts.dart' show kDuoShortcutMinExtent;
 
 /// Where the remote picture ends and the deck starts, from the top of the view.
@@ -114,6 +115,16 @@ DuoSplit? duoSplitFrom(DuoGeometry? geometry, Size viewSize,
 double duoPictureOffset(DuoSplit? split, double paddingTop) =>
     split == null || split.pictureTop <= 0 ? 0 : split.pictureTop - paddingTop;
 
+/// [duoPictureOffset] for the current layout, the landscape strip included.
+double currentDuoPictureOffset(Size viewSize, EdgeInsets padding,
+    {double? aspect, double keyboard = 0}) {
+  final land = currentDuoLandscape(viewSize,
+      aspect: aspect, padding: padding, keyboard: keyboard);
+  if (land != null) return land.pictureTop - padding.top;
+  return duoPictureOffset(
+      currentDuoSplit(viewSize, aspect: aspect), padding.top);
+}
+
 Rect? _heldBand(Size viewSize) {
   final fold = DuoFold.instance;
   final geometry = fold.geometry.value;
@@ -188,6 +199,7 @@ class DuoSplitBody extends StatefulWidget {
     this.onFoldChanged,
     this.aspect,
     this.aspectChanged,
+    this.landscapeStrip = false,
   });
 
   final Widget child;
@@ -207,22 +219,40 @@ class DuoSplitBody extends StatefulWidget {
   /// Notifies when [aspect] may have changed.
   final Listenable? aspectChanged;
 
+  /// Shows [above] in landscape too, when the picture keeps its size below it
+  /// and no soft keyboard shows.
+  final bool landscapeStrip;
+
   @override
   State<DuoSplitBody> createState() => _DuoSplitBodyState();
 }
 
-class _DuoSplitBodyState extends State<DuoSplitBody> {
+class _DuoSplitBodyState extends State<DuoSplitBody>
+    with WidgetsBindingObserver {
   DuoSplit? _split;
+  DuoLandscape? _land;
   Size? _view;
+  EdgeInsets _pad = EdgeInsets.zero;
+  double _keyboard = 0;
   double _top = 0;
+  bool _wasLandView = false;
   String? _logged;
 
   DuoSplit? _current() =>
       currentDuoSplit(_view!, aspect: widget.aspect?.call());
 
+  DuoLandscape? _currentLand() => !widget.landscapeStrip
+      ? null
+      : currentDuoLandscape(_view!,
+          aspect: widget.aspect?.call(), padding: _pad, keyboard: _keyboard);
+
+  bool _landView() => widget.landscapeStrip && currentDuoLandscapeView(_view!);
+
   @override
   void initState() {
     super.initState();
+    if (widget.landscapeStrip) DuoFold.instance.addLandscapeStrip();
+    WidgetsBinding.instance.addObserver(this);
     DuoFold.instance.geometry.addListener(_onFold);
     widget.aspectChanged?.addListener(_onAspect);
   }
@@ -234,10 +264,30 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
       oldWidget.aspectChanged?.removeListener(_onAspect);
       widget.aspectChanged?.addListener(_onAspect);
     }
+    if (oldWidget.landscapeStrip != widget.landscapeStrip) {
+      if (widget.landscapeStrip) {
+        DuoFold.instance.addLandscapeStrip();
+      } else {
+        DuoFold.instance.removeLandscapeStrip();
+      }
+      if (_view != null) {
+        final land = _currentLand();
+        if (land != _land) {
+          _land = land;
+          // The parent is rebuilding; the canvas follows after this frame.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onFoldChanged?.call();
+          });
+        }
+        _wasLandView = _landView();
+      }
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (widget.landscapeStrip) DuoFold.instance.removeLandscapeStrip();
     DuoFold.instance.geometry.removeListener(_onFold);
     widget.aspectChanged?.removeListener(_onAspect);
     super.dispose();
@@ -248,10 +298,15 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
     super.didChangeDependencies();
     final first = _view == null;
     _view = MediaQuery.sizeOf(context);
-    _top = MediaQuery.paddingOf(context).top;
+    _pad = MediaQuery.paddingOf(context);
+    _top = _pad.top;
+    _keyboard = _keyboardInset();
     final split = _current();
-    final changed = split != _split;
+    final land = _currentLand();
+    final changed = split != _split || land != _land;
     _split = split;
+    _land = land;
+    _wasLandView = _landView();
     if (!first && changed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onFoldChanged?.call();
@@ -259,29 +314,67 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
     }
   }
 
+  // The Scaffold removes the view insets from the body's MediaQuery, so read
+  // the view's own.
+  double _keyboardInset() =>
+      MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted || _view == null) return;
+    final keyboard = _keyboardInset();
+    if (keyboard == _keyboard) return;
+    _keyboard = keyboard;
+    final land = _currentLand();
+    if (land == _land) return;
+    setState(() => _land = land);
+    widget.onFoldChanged?.call();
+  }
+
   void _onFold() {
     final split = _current();
-    if (split == _split) return;
-    setState(() => _split = split);
+    final land = _currentLand();
+    // A late screen report can turn the view into a Duo's inner landscape
+    // view with the strip still off: the page's bottom bar follows it.
+    final landView = _landView();
+    final viewChanged = landView != _wasLandView;
+    _wasLandView = landView;
+    if (split == _split && land == _land) {
+      if (viewChanged) widget.onFoldChanged?.call();
+      return;
+    }
+    setState(() {
+      _split = split;
+      _land = land;
+    });
     widget.onFoldChanged?.call();
   }
 
   void _onAspect() {
     final split = _current();
-    if (split != _split) setState(() => _split = split);
+    final land = _currentLand();
+    if (split != _split || land != _land) {
+      setState(() {
+        _split = split;
+        _land = land;
+      });
+    }
   }
 
-  void _log(DuoSplit? split, double top, double stripHeight) {
+  void _log(
+      DuoSplit? split, DuoLandscape? land, double top, double stripHeight) {
     final strip = widget.above != null && stripHeight >= kDuoStripMinExtent;
     final buttons = strip && stripHeight >= kDuoShortcutMinExtent;
     final bar = _top > 0 ? 'shown' : 'hidden';
-    final layout = split == null
-        ? 'none'
-        : split.rowBand != null
-            ? 'crease'
-            : split.pictureTop > 0
-                ? 'flat'
-                : 'fallback';
+    final layout = widget.landscapeStrip && currentDuoLandscapeView(_view!)
+        ? 'landscape'
+        : split == null
+            ? 'none'
+            : split.rowBand != null
+                ? 'crease'
+                : split.pictureTop > 0
+                    ? 'flat'
+                    : 'fallback';
     final branch = '$layout $strip $buttons $bar';
     if (branch == _logged) return;
     _logged = branch;
@@ -294,26 +387,34 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
         'band=${n(band?.top)}+${n(band?.height)} '
         'held=${split?.rowBand != null && split?.rowBand != band} '
         'screen=${g?.screen.name} pose=${g?.posture.name} '
-        'aspect=${widget.aspect?.call()?.toStringAsFixed(3)}');
+        'aspect=${widget.aspect?.call()?.toStringAsFixed(3)} '
+        'side=${n(_pad.left)}/${n(_pad.right)}');
   }
 
   @override
   Widget build(BuildContext context) {
     final split = _split;
+    final land = _land;
     return ColoredBox(
       color: Colors.black,
       child: LayoutBuilder(builder: (context, constraints) {
         final height = constraints.maxHeight;
-        final top = duoPictureOffset(split, _top);
-        final stripHeight = split?.pictureTop ?? 0.0;
-        _log(split, top, stripHeight);
+        final top = land != null
+            ? land.pictureTop - _top
+            : duoPictureOffset(split, _top);
+        final stripHeight = land?.pictureTop ?? split?.pictureTop ?? 0.0;
+        final insets = land != null
+            ? duoLandscapeStripInsets(_pad, reserve: kDuoStatusBarItemsReserve)
+            : EdgeInsets.only(right: _top > 0 ? kDuoStatusBarItemsReserve : 0);
+        _log(split, land, top, stripHeight);
         return Stack(children: [
           // A negative top is clipped by the Stack (Clip.hardEdge).
           Positioned(
             top: top,
             left: 0,
             right: 0,
-            height: max(0.0,
+            height: max(
+                0.0,
                 (split == null ? height : min(split.pictureBottom, height)) -
                     top),
             child: widget.child,
@@ -324,14 +425,14 @@ class _DuoSplitBodyState extends State<DuoSplitBody> {
               left: 0,
               right: 0,
               height: stripHeight,
-              // Opaque: hides the child's inset under the strip and takes
-              // the taps in the width kept free for the status bar.
+              // Opaque and full width: hides the child's inset under the
+              // strip and takes the taps in the side insets and in the width
+              // kept free for the status bar.
               child: ColoredBox(
                 color: Colors.black,
                 child: widget.above != null && stripHeight >= kDuoStripMinExtent
                     ? Padding(
-                        padding: EdgeInsets.only(
-                            right: _top > 0 ? kDuoStatusBarItemsReserve : 0),
+                        padding: insets,
                         child: widget.above!,
                       )
                     : null,
@@ -362,9 +463,16 @@ class DuoSplitPlaceholder extends StatelessWidget {
 /// The canvas height to use: [h] without a split, else capped to the picture
 /// area. Below a top strip the cap does not depend on [paddingTop].
 double duoCanvasHeight(double h, double paddingTop, Size viewSize,
-    {double? aspect}) {
+    {double? aspect,
+    EdgeInsets padding = EdgeInsets.zero,
+    double keyboard = 0}) {
   final split = currentDuoSplit(viewSize, aspect: aspect);
-  if (split == null) return h;
+  if (split == null) {
+    final land = currentDuoLandscape(viewSize,
+        aspect: aspect, padding: padding, keyboard: keyboard);
+    if (land == null) return h;
+    return max(0, min(h, land.pictureBottom) - land.pictureTop);
+  }
   final top = split.pictureTop > 0 ? split.pictureTop : paddingTop;
   return max(0, min(h, split.pictureBottom - top));
 }

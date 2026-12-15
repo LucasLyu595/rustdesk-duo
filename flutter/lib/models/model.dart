@@ -2371,7 +2371,9 @@ class CanvasModel with ChangeNotifier {
         h = h - mediaData.padding.top;
       }
       h = duoCanvasHeight(h, mediaData.padding.top, size,
-          aspect: duoPeerAspect(parent.target?.ffiModel.pi));
+          aspect: duoPeerAspect(parent.target?.ffiModel.pi),
+          padding: mediaData.padding,
+          keyboard: mediaData.viewInsets.bottom);
     }
     return Size(w < 0 ? 0 : w, h < 0 ? 0 : h);
   }

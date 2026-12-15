@@ -79,7 +79,18 @@ class DuoFold {
 
   StreamSubscription<DuoGeometry>? _subscription;
   Size? _heldView;
+  int _landscapeStrips = 0;
   Rect? _heldBand;
+
+  /// True while a [DuoSplitBody] with the landscape strip is mounted. A count:
+  /// a new page's initState can run before the old page's dispose.
+  bool get landscapeStrip => _landscapeStrips > 0;
+
+  void addLandscapeStrip() => _landscapeStrips++;
+
+  void removeLandscapeStrip() {
+    if (_landscapeStrips > 0) _landscapeStrips--;
+  }
 
   /// Starts listening on iOS. Safe to call more than once.
   void start() {
@@ -123,6 +134,7 @@ class DuoFold {
     _isDuo = false;
     _heldView = null;
     _heldBand = null;
+    _landscapeStrips = 0;
     geometry.value = null;
     laptop.value = null;
   }
