@@ -791,13 +791,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 },
         ));
     if (currentDuoLandscapeView(MediaQuery.sizeOf(context))) {
-      // Like the portrait deck: black, the buttons centred, hide at the right.
+      // Like the portrait deck: black, the buttons spread evenly over the width.
       return DuoLandscapeBar(
           color: Colors.black,
-          child: Stack(alignment: Alignment.center, children: [
-            group,
-            Align(alignment: Alignment.centerRight, child: hide),
-          ]));
+          child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: <Widget>[...group.children, hide]));
     }
     return BottomAppBar(
         elevation: 10,
