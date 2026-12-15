@@ -76,12 +76,13 @@ DuoLandscape? duoLandscapeFrom(DuoGeometry? geometry, Size viewSize,
 
 /// The strip's left and right insets: clear of the side safe areas, and of the
 /// status bar's items when the bar shows at the top ([reserve], from the
-/// view's right edge).
+/// view's right edge). [barShown] overrides the top padding as the sign that
+/// the bar shows: true while the reserve is held after the bar hid.
 EdgeInsets duoLandscapeStripInsets(EdgeInsets padding,
-        {required double reserve}) =>
+        {required double reserve, bool? barShown}) =>
     EdgeInsets.only(
         left: padding.left,
-        right: max(padding.right, padding.top > 0 ? reserve : 0));
+        right: max(padding.right, (barShown ?? padding.top > 0) ? reserve : 0));
 
 bool currentDuoLandscapeView(Size viewSize) =>
     duoLandscapeViewFrom(DuoFold.instance.geometry.value, viewSize,

@@ -614,6 +614,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       aspect: () => duoPeerAspect(gFFI.ffiModel.pi),
       aspectChanged: gFFI.canvasModel,
       landscapeStrip: true,
+      holdStatusReserve: true,
       above: DuoStatusStrip.forSession(gFFI, widget.id),
       below: Builder(builder: (context) {
         _duoResolution.schedule(gFFI, context);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:duo_display/duo_display.dart';
@@ -58,6 +59,14 @@ const double kDuoTopClear = 60;
 /// case seen starts at 448 pt of the 669 pt inner view (Focus, clock, Wi-Fi
 /// ring, live activity, and room for a cellular icon).
 const double kDuoStatusBarItemsReserve = 221;
+
+/// How long the strip keeps [kDuoStatusBarItemsReserve] after the top padding
+/// returns to 0: iOS reports the padding at the start of the status bar's
+/// fade-out, and the bar's items stay visible during it.
+const Duration kDuoStatusBarFadeHold = Duration(milliseconds: 500);
+
+/// How long the strip takes to widen after the hold.
+const Duration kDuoStripWiden = Duration(milliseconds: 200);
 
 Rect? _usableBand(DuoGeometry? geometry, Size viewSize) {
   final band = geometry?.hinge;
@@ -200,6 +209,7 @@ class DuoSplitBody extends StatefulWidget {
     this.aspect,
     this.aspectChanged,
     this.landscapeStrip = false,
+    this.holdStatusReserve = false,
   });
 
   final Widget child;
@@ -223,6 +233,11 @@ class DuoSplitBody extends StatefulWidget {
   /// and no soft keyboard shows.
   final bool landscapeStrip;
 
+  /// Keeps the strip's status-bar reserve for [kDuoStatusBarFadeHold] after
+  /// the top padding returns to 0, then widens the strip over
+  /// [kDuoStripWiden]. Off: the strip widens in the same frame.
+  final bool holdStatusReserve;
+
   @override
   State<DuoSplitBody> createState() => _DuoSplitBodyState();
 }
@@ -235,6 +250,9 @@ class _DuoSplitBodyState extends State<DuoSplitBody>
   EdgeInsets _pad = EdgeInsets.zero;
   double _keyboard = 0;
   double _top = 0;
+  bool _reserve = false;
+  bool _widen = false;
+  Timer? _reserveTimer;
   bool _wasLandView = false;
   String? _logged;
 
@@ -290,7 +308,36 @@ class _DuoSplitBodyState extends State<DuoSplitBody>
     if (widget.landscapeStrip) DuoFold.instance.removeLandscapeStrip();
     DuoFold.instance.geometry.removeListener(_onFold);
     widget.aspectChanged?.removeListener(_onAspect);
+    _reserveTimer?.cancel();
     super.dispose();
+  }
+
+  // Keeps the strip's status-bar reserve through the bar's fade-out. The
+  // picture, the canvas and the log use the real padding, not this.
+  void _holdReserve(double wasTop) {
+    _widen = false;
+    if (_top > 0) {
+      _reserveTimer?.cancel();
+      _reserveTimer = null;
+      _reserve = true;
+      return;
+    }
+    // No drop: a pending hold keeps its end.
+    if (wasTop <= 0) return;
+    _reserveTimer?.cancel();
+    _reserveTimer = null;
+    if (!widget.holdStatusReserve) {
+      _reserve = false;
+      return;
+    }
+    _reserveTimer = Timer(kDuoStatusBarFadeHold, () {
+      _reserveTimer = null;
+      if (!mounted) return;
+      setState(() {
+        _reserve = false;
+        _widen = true;
+      });
+    });
   }
 
   @override
@@ -299,7 +346,9 @@ class _DuoSplitBodyState extends State<DuoSplitBody>
     final first = _view == null;
     _view = MediaQuery.sizeOf(context);
     _pad = MediaQuery.paddingOf(context);
+    final wasTop = _top;
     _top = _pad.top;
+    _holdReserve(wasTop);
     _keyboard = _keyboardInset();
     final split = _current();
     final land = _currentLand();
@@ -404,8 +453,9 @@ class _DuoSplitBodyState extends State<DuoSplitBody>
             : duoPictureOffset(split, _top);
         final stripHeight = land?.pictureTop ?? split?.pictureTop ?? 0.0;
         final insets = land != null
-            ? duoLandscapeStripInsets(_pad, reserve: kDuoStatusBarItemsReserve)
-            : EdgeInsets.only(right: _top > 0 ? kDuoStatusBarItemsReserve : 0);
+            ? duoLandscapeStripInsets(_pad,
+                reserve: kDuoStatusBarItemsReserve, barShown: _reserve)
+            : EdgeInsets.only(right: _reserve ? kDuoStatusBarItemsReserve : 0);
         _log(split, land, top, stripHeight);
         return Stack(children: [
           // A negative top is clipped by the Stack (Clip.hardEdge).
@@ -431,8 +481,12 @@ class _DuoSplitBodyState extends State<DuoSplitBody>
               child: ColoredBox(
                 color: Colors.black,
                 child: widget.above != null && stripHeight >= kDuoStripMinExtent
-                    ? Padding(
+                    ? AnimatedPadding(
                         padding: insets,
+                        duration: _widen ? kDuoStripWiden : Duration.zero,
+                        curve: Curves.easeOut,
+                        // Later rebuilds must not animate the insets.
+                        onEnd: () => _widen = false,
                         child: widget.above!,
                       )
                     : null,
