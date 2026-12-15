@@ -31,9 +31,8 @@ class DuoStatusStrip extends StatefulWidget {
   final DuoShortcutSender? send;
 
   factory DuoStatusStrip.forSession(FFI ffi, String id) => DuoStatusStrip(
-        name: () => ffi.ffiModel.pi.hostname.isNotEmpty
-            ? ffi.ffiModel.pi.hostname
-            : id,
+        name: () =>
+            ffi.ffiModel.pi.hostname.isNotEmpty ? ffi.ffiModel.pi.hostname : id,
         delay: () => ffi.qualityMonitorModel.data.delay,
         changed: ffi.qualityMonitorModel,
         send: duoShortcutSender(ffi),
@@ -46,6 +45,9 @@ class DuoStatusStrip extends StatefulWidget {
 /// The strip's side padding: 40 pt, less when the width cannot hold eight
 /// shortcut slots of 52.5 pt beside it, never below 0.
 double _sidePadding(double width) => ((width - 420) / 2).clamp(0.0, 40.0);
+
+/// [_sidePadding] for other rows that line up with the strip.
+double duoStripSidePadding(double width) => _sidePadding(width);
 
 class _DuoStatusStripState extends State<DuoStatusStrip> {
   late String _text = _line();

@@ -59,26 +59,28 @@ const double kDuoShortcutMinExtent = 56;
 /// The least slot width; a narrower row keeps [kDuoShortcutCore] buttons.
 const double kDuoShortcutSlotMin = 52;
 
-const double _kSlotMax = 72;
+/// The widest a shortcut slot gets.
+const double kDuoShortcutSlotMax = 72;
+const double _kSlotMax = kDuoShortcutSlotMax;
 
-DuoShortcutSender _legacySender(FFI ffi) => (name,
-    {required alt, required ctrl, required shift, required command}) {
-  final input = ffi.inputModel;
-  if (!input.keyboardInputAllowed ||
-      !input.keyboardPerm ||
-      input.isViewCamera) {
-    return;
-  }
-  bind.sessionInputKey(
-      sessionId: ffi.sessionId,
-      name: name,
-      down: false,
-      press: true,
-      alt: alt,
-      ctrl: ctrl,
-      shift: shift,
-      command: command);
-};
+DuoShortcutSender _legacySender(FFI ffi) =>
+    (name, {required alt, required ctrl, required shift, required command}) {
+      final input = ffi.inputModel;
+      if (!input.keyboardInputAllowed ||
+          !input.keyboardPerm ||
+          input.isViewCamera) {
+        return;
+      }
+      bind.sessionInputKey(
+          sessionId: ffi.sessionId,
+          name: name,
+          down: false,
+          press: true,
+          alt: alt,
+          ctrl: ctrl,
+          shift: shift,
+          command: command);
+    };
 
 bool _canSendKeys(FFI ffi) {
   final input = ffi.inputModel;
@@ -149,8 +151,8 @@ DuoShortcutSender duoPeerAwareSender(
 
   return (name,
       {required alt, required ctrl, required shift, required command}) {
-    final keys = _macMapKeys(name,
-        alt: alt, ctrl: ctrl, shift: shift, command: command);
+    final keys =
+        _macMapKeys(name, alt: alt, ctrl: ctrl, shift: shift, command: command);
     if (keys == null || !useMapKeys()) {
       legacy(name, alt: alt, ctrl: ctrl, shift: shift, command: command);
       return;

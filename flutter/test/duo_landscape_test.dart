@@ -546,4 +546,51 @@ void main() {
       expect(tester.getRect(find.byType(BottomAppBar)).height, 82);
     });
   });
+
+  group('the landscape bar span', () {
+    test('lines up with the strip slots on the 951 pt Duo view', () {
+      // Strip: side padding 40, eight 72 pt slots centred: 187.5 to 763.5,
+      // first and last slot centres 223.5 and 727.5.
+      final span = duoLandscapeBarSpan(951);
+      expect(span, 7 * 72 + 48);
+      final left = (951 - span) / 2;
+      expect(left + 24, closeTo(223.5, 0.01));
+      expect(left + span - 24, closeTo(727.5, 0.01));
+    });
+
+    testWidgets('the bar buttons sit under the strip slot centres',
+        (tester) async {
+      const width = 951.0;
+      tester.view.physicalSize = const Size(width * 3, 669 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final keys = List.generate(7, (i) => GlobalKey());
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                      width: width,
+                      height: 48,
+                      child: Center(
+                          child: SizedBox(
+                              width: duoLandscapeBarSpan(width),
+                              child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    for (final k in keys)
+                                      SizedBox(key: k, width: 48, height: 48),
+                                  ]))))))));
+      final first = tester.getCenter(find.byKey(keys.first)).dx;
+      final last = tester.getCenter(find.byKey(keys.last)).dx;
+      expect(first, closeTo(223.5, 0.01));
+      expect(last, closeTo(727.5, 0.01));
+      expect(first, closeTo(width - last, 0.01));
+    });
+
+    test('never wider than the bar', () {
+      expect(duoLandscapeBarSpan(300), lessThanOrEqualTo(300));
+    });
+  });
 }

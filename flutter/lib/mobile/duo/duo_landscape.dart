@@ -4,10 +4,24 @@ import 'package:duo_display/duo_display.dart';
 import 'package:flutter/material.dart';
 
 import 'duo_fold.dart';
-import 'duo_shortcuts.dart' show kDuoShortcutMinExtent;
+import 'duo_shortcuts.dart'
+    show kDuoShortcutMinExtent, kDuoShortcutSlotMax, kDuoShortcuts;
+import 'duo_status_strip.dart' show duoStripSidePadding;
 
 /// The bottom bar's height on a Duo in landscape.
 const double kDuoLandscapeBarExtent = 48;
+
+/// An icon button's width in the landscape bar (Material's default).
+const double kDuoLandscapeBarButton = 48;
+
+/// The width the landscape bar's buttons spread over, centred in [width]:
+/// its first and last button centres sit under the centres of the top
+/// strip's first and last shortcut slots on a strip of the same width.
+double duoLandscapeBarSpan(double width) {
+  final inner = max(0.0, width - 2 * duoStripSidePadding(width));
+  final slot = min(kDuoShortcutSlotMax, inner / kDuoShortcuts.length);
+  return min(width, (kDuoShortcuts.length - 1) * slot + kDuoLandscapeBarButton);
+}
 
 /// Rounding room in the fits test.
 const double kDuoLandscapeFitSlack = 0.01;

@@ -791,12 +791,19 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 },
         ));
     if (currentDuoLandscapeView(MediaQuery.sizeOf(context))) {
-      // Like the portrait deck: black, the buttons spread evenly over the width.
+      // Like the portrait deck: black. The buttons spread evenly between the
+      // centres of the top strip's first and last shortcut slots, so both
+      // rows keep the same side margins.
+      final buttons = <Widget>[...group.children, hide];
       return DuoLandscapeBar(
           color: Colors.black,
-          child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: <Widget>[...group.children, hide]));
+          child: LayoutBuilder(
+              builder: (context, c) => Center(
+                  child: SizedBox(
+                      width: duoLandscapeBarSpan(c.maxWidth),
+                      child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: buttons)))));
     }
     return BottomAppBar(
         elevation: 10,
