@@ -705,100 +705,107 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
-    final bar = Row(
-      mainAxisSize: MainAxisSize.max,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: <Widget>[
-        Row(
-            children: <Widget>[
-                  IconButton(
-                    color: Colors.white,
-                    icon: Icon(Icons.clear),
-                    onPressed: () {
-                      clientClose(sessionId, gFFI);
-                    },
-                  ),
-                  IconButton(
-                    color: Colors.white,
-                    icon: Icon(Icons.tv),
-                    onPressed: () {
-                      setState(() => _showEdit = false);
-                      showOptions(context, widget.id, gFFI.dialogManager);
-                    },
-                  )
-                ] +
-                (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
-                    ? []
-                    : gFFI.ffiModel.isPeerAndroid
-                        ? [
-                            IconButton(
-                                color: Colors.white,
-                                icon: Icon(Icons.keyboard),
-                                onPressed: openKeyboard),
-                            IconButton(
-                              color: Colors.white,
-                              icon: const Icon(Icons.build),
-                              onPressed: () => gFFI.dialogManager
-                                  .toggleMobileActionsOverlay(ffi: gFFI),
-                            )
-                          ]
-                        : [
-                            IconButton(
-                                color: Colors.white,
-                                icon: Icon(Icons.keyboard),
-                                onPressed: openKeyboard),
-                            IconButton(
-                              color: Colors.white,
-                              icon: Icon(gFFI.ffiModel.touchMode
-                                  ? Icons.touch_app
-                                  : Icons.mouse),
-                              onPressed: () => setState(
-                                  () => _showGestureHelp = !_showGestureHelp),
-                            ),
-                          ]) +
-                (isWeb
-                    ? []
-                    : <Widget>[
-                        futureBuilder(
-                            future: gFFI.invokeMethod(
-                                "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
-                            hasData: (isSupportVoiceCall) => IconButton(
-                                  color: Colors.white,
-                                  icon: isAndroid && isSupportVoiceCall
-                                      ? SvgPicture.asset('assets/chat.svg',
-                                          colorFilter: ColorFilter.mode(
-                                              Colors.white, BlendMode.srcIn))
-                                      : Icon(Icons.message),
-                                  onPressed: () =>
-                                      isAndroid && isSupportVoiceCall
-                                          ? showChatOptions(widget.id)
-                                          : onPressedTextChat(widget.id),
-                                ))
+    final group = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+              IconButton(
+                color: Colors.white,
+                icon: Icon(Icons.clear),
+                onPressed: () {
+                  clientClose(sessionId, gFFI);
+                },
+              ),
+              IconButton(
+                color: Colors.white,
+                icon: Icon(Icons.tv),
+                onPressed: () {
+                  setState(() => _showEdit = false);
+                  showOptions(context, widget.id, gFFI.dialogManager);
+                },
+              )
+            ] +
+            (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
+                ? []
+                : gFFI.ffiModel.isPeerAndroid
+                    ? [
+                        IconButton(
+                            color: Colors.white,
+                            icon: Icon(Icons.keyboard),
+                            onPressed: openKeyboard),
+                        IconButton(
+                          color: Colors.white,
+                          icon: const Icon(Icons.build),
+                          onPressed: () => gFFI.dialogManager
+                              .toggleMobileActionsOverlay(ffi: gFFI),
+                        )
+                      ]
+                    : [
+                        IconButton(
+                            color: Colors.white,
+                            icon: Icon(Icons.keyboard),
+                            onPressed: openKeyboard),
+                        IconButton(
+                          color: Colors.white,
+                          icon: Icon(gFFI.ffiModel.touchMode
+                              ? Icons.touch_app
+                              : Icons.mouse),
+                          onPressed: () => setState(
+                              () => _showGestureHelp = !_showGestureHelp),
+                        ),
                       ]) +
-                [
-                  IconButton(
-                    color: Colors.white,
-                    icon: Icon(Icons.more_vert),
-                    onPressed: () {
-                      setState(() => _showEdit = false);
-                      showActions(widget.id);
-                    },
-                  ),
-                ]),
-        Obx(() => IconButton(
-              color: Colors.white,
-              icon: Icon(Icons.expand_more),
-              onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
-                  ? null
-                  : () {
-                      setState(() => _showBar = !_showBar);
-                    },
-            )),
-      ],
-    );
-    return currentDuoLandscapeView(MediaQuery.sizeOf(context))
-        ? DuoLandscapeBar(color: MyTheme.accent, child: bar)
-        : BottomAppBar(elevation: 10, color: MyTheme.accent, child: bar);
+            (isWeb
+                ? []
+                : <Widget>[
+                    futureBuilder(
+                        future: gFFI.invokeMethod(
+                            "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
+                        hasData: (isSupportVoiceCall) => IconButton(
+                              color: Colors.white,
+                              icon: isAndroid && isSupportVoiceCall
+                                  ? SvgPicture.asset('assets/chat.svg',
+                                      colorFilter: ColorFilter.mode(
+                                          Colors.white, BlendMode.srcIn))
+                                  : Icon(Icons.message),
+                              onPressed: () => isAndroid && isSupportVoiceCall
+                                  ? showChatOptions(widget.id)
+                                  : onPressedTextChat(widget.id),
+                            ))
+                  ]) +
+            [
+              IconButton(
+                color: Colors.white,
+                icon: Icon(Icons.more_vert),
+                onPressed: () {
+                  setState(() => _showEdit = false);
+                  showActions(widget.id);
+                },
+              ),
+            ]);
+    final hide = Obx(() => IconButton(
+          color: Colors.white,
+          icon: Icon(Icons.expand_more),
+          onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
+              ? null
+              : () {
+                  setState(() => _showBar = !_showBar);
+                },
+        ));
+    if (currentDuoLandscapeView(MediaQuery.sizeOf(context))) {
+      // Like the portrait deck: black, the buttons centred, hide at the right.
+      return DuoLandscapeBar(
+          color: Colors.black,
+          child: Stack(alignment: Alignment.center, children: [
+            group,
+            Align(alignment: Alignment.centerRight, child: hide),
+          ]));
+    }
+    return BottomAppBar(
+        elevation: 10,
+        color: MyTheme.accent,
+        child: Row(
+            mainAxisSize: MainAxisSize.max,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[group, hide]));
   }
 
   bool get showCursorPaint =>
