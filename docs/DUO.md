@@ -207,7 +207,7 @@ reports (`inner, book, 114°, … laptop yes`). Normal builds leave it out.
   alone does not renew it, because Xcode reuses a profile that is still valid. To renew, move the
   profile aside (`~/Library/Developer/Xcode/UserData/Provisioning Profiles/`, the one for
   `com.lucaslyu595.rustdesk-duo`), then run `bash duo/install-ios.sh`; Xcode makes a new 7-day
-  profile. Last renewal: 2026-12-24, expires 2026-12-31 09:09 PST.
+  profile. Last renewal: 2027-01-01, expires 2027-01-08 04:23 PST.
   A free account can't sign push notifications, so this fork drops upstream's push and Wi-Fi
   info entitlements (upstream's code uses neither).
 - Paid Apple Developer Program ($99 a year): each install lasts a year.
